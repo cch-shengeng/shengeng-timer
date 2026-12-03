@@ -117,6 +117,22 @@ body.speaker #nextLine{display:none}
 body.speaker{cursor:default}
 .fsHint{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(13,23,18,.82);color:#e9f2eb;font-size:clamp(22px,3vw,40px);font-weight:700;cursor:pointer;text-align:center;line-height:1.8}
 .fsHint small{display:block;font-size:.5em;font-weight:400;color:#9fb7a7}
+.picker{position:fixed;inset:0;z-index:50;background:linear-gradient(160deg,#eaf3e6,#d7ead9);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;color:var(--ink)}
+.pickBox{width:min(980px,100%)}
+.pickHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.pickT{font-size:clamp(24px,3vw,36px);font-weight:800;color:var(--green);letter-spacing:1px}
+.pickS{font-size:16px;color:var(--muted);margin-top:4px}
+.pickQ{font-size:20px;font-weight:700;margin:28px 0 14px}
+.pickList{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.pickCard{display:flex;flex-direction:column;gap:8px;background:#fff;border:2px solid var(--line);border-radius:18px;padding:26px 22px;text-decoration:none;color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.05);transition:transform .15s,border-color .15s}
+.pickCard:hover{border-color:var(--green);transform:translateY(-3px)}
+.pickCard.now{border-color:var(--green);background:#f4faf3}
+.pickCard .pi{font-size:44px}
+.pickCard .pn{font-size:22px;font-weight:800}
+.pickCard .pn em{font-style:normal;font-size:13px;background:var(--green);color:#fff;border-radius:99px;padding:2px 10px;margin-left:8px;vertical-align:middle}
+.pickCard .pd{font-size:15px;color:var(--muted);line-height:1.5}
+.pickNote{margin-top:18px;font-size:14px;color:var(--muted)}
+body.picking main, body.picking .top{visibility:hidden}
 
 @media (max-width:900px){
   main{grid-template-columns:1fr;padding:14px}
@@ -134,7 +150,7 @@ body.speaker{cursor:default}
     <span id="clock" class="num"></span>
     <span id="conn" class="conn">連線中…</span>
     <button id="btnSound" class="ghost" title="提示音：剩 3 分鐘響 1 聲、剩 2 分鐘響 2 聲、時間到響 3 聲">🔕 提示音關</button>
-    <button id="btnView" class="ghost" title="切換：議程＋計時／只顯示計時器">🖥 只顯示計時器</button>
+    <button id="btnMode" class="ghost" title="切換：計時人員／座長／講師">⇄ 切換模式</button>
     <button id="btnFs" class="ghost">⛶ 全螢幕</button>
   </div>
 </header>
@@ -219,6 +235,17 @@ body.speaker{cursor:default}
 <div id="msgBanner" class="msg" hidden></div>
 <div id="toast" class="toast"></div>
 <div id="syncWarn" class="syncWarn" hidden></div>
+<div id="picker" class="picker" hidden>
+  <div class="pickBox">
+    <div class="pickHead">
+      <div><div class="pickT" id="pickTitle"></div><div class="pickS" id="pickSub"></div></div>
+      <button id="pickClose" class="ghost">✕ 關閉</button>
+    </div>
+    <div class="pickQ">這台電腦要當作：</div>
+    <div id="pickList" class="pickList"></div>
+    <div class="pickNote">選好後網址會跟著改變；也可以把該網址加入書籤，下次直接開。</div>
+  </div>
+</div>
 <div id="fsHint" class="fsHint" hidden>點一下畫面，進入全螢幕計時器<small>（之後按 Esc 可離開全螢幕；滑鼠移到最上方可看到按鈕）</small></div>
 
 <script>
@@ -305,7 +332,8 @@ function applyCmd(s, c, now){
    ===================================================================== */
 const Q = new URLSearchParams(location.search);
 const MODE = Q.get('mode') === 'control' ? 'control' : 'display';
-let VIEW = ['speaker', 'timer'].includes(Q.get('view')) ? 'speaker' : 'full';   // speaker＝講師電腦：只顯示計時器
+const VIEW = ['speaker', 'timer'].includes(Q.get('view')) ? 'speaker' : 'full';   // speaker＝講師電腦：只顯示計時器
+const PICK = !Q.get('mode') && !Q.get('view');   // 網址沒指定模式 → 先顯示模式選單
 const ROOM = ((Q.get('room') || CONFIG.defaultRoom).replace(/[^\w-]/g,'').slice(0,20)) || 'B';
 const LOCAL = !CONFIG.GAS_URL;
 const LS_STATE = 'syncTimer_state_' + ROOM;
@@ -568,7 +596,7 @@ function setupControl(){
   const base = location.href.split('?')[0];
   const roomQ = 'room=' + encodeURIComponent(ROOM);
   const links = [
-    ['座長／會場電腦（議程＋計時）', base + '?' + roomQ],
+    ['座長／會場電腦（議程＋計時）', base + '?' + roomQ + '&view=agenda'],
     ['講師電腦（只顯示計時器，不含議程）', base + '?' + roomQ + '&view=timer'],
     ['計時人員控制台', base + '?' + roomQ + '&mode=control'],
   ];
@@ -589,27 +617,40 @@ function setupControl(){
    ===================================================================== */
 $('title').textContent = CONFIG.title;
 $('subtitle').textContent = CONFIG.subtitle + (Object.keys(CONFIG.agenda).length > 1 || ROOM !== CONFIG.defaultRoom ? '（會場 ' + ROOM + '）' : '');
-/* ---------- 畫面切換：議程＋計時 ⇄ 只顯示計時器（控制台不切換） ---------- */
-function applyView(){
-  document.body.classList.toggle('speaker', VIEW === 'speaker');
-  $('btnView').textContent = VIEW === 'speaker' ? '📋 顯示議程' : '🖥 只顯示計時器';
-  $('btnView').hidden = MODE === 'control';
+/* ---------- 模式選單：網址沒有指定模式時，先讓使用者選 ---------- */
+const MODES = [
+  { key: 'control', icon: '🎛', name: '計時人員（主控）',   desc: '控制開始／暫停／重新計時、換講者、送提示訊息', q: 'mode=control' },
+  { key: 'agenda',  icon: '📋', name: '座長／會場電腦',     desc: '議程＋計時，跟著主控電腦同步',               q: 'view=agenda' },
+  { key: 'timer',   icon: '⏱', name: '講師電腦',           desc: '只顯示全螢幕大字計時器（不含議程）',         q: 'view=timer' },
+];
+function modeUrl(m){ return location.pathname + '?room=' + encodeURIComponent(ROOM) + '&' + m.q; }
+function showPicker(){
+  document.body.classList.add('picking');
+  const cur = MODE === 'control' ? 'control' : (VIEW === 'speaker' ? 'timer' : (PICK ? '' : 'agenda'));
+  $('pickTitle').textContent = CONFIG.title;
+  $('pickSub').textContent = CONFIG.subtitle;
+  $('pickList').innerHTML = MODES.map(m =>
+    `<a class="pickCard${m.key === cur ? ' now' : ''}" href="${esc(modeUrl(m))}">
+       <span class="pi">${m.icon}</span><span class="pn">${esc(m.name)}${m.key === cur ? '<em>目前使用</em>' : ''}</span><span class="pd">${esc(m.desc)}</span>
+     </a>`).join('');
+  $('picker').hidden = false;
 }
-$('btnView').onclick = () => {
-  VIEW = VIEW === 'speaker' ? 'full' : 'speaker';
-  const q = new URLSearchParams(location.search);
-  if (VIEW === 'speaker') q.set('view', 'timer'); else q.delete('view');
-  history.replaceState(null, '', location.pathname + '?' + q.toString());
-  applyView(); renderAgenda();
-  if (VIEW === 'speaker' && !document.fullscreenElement) $('fsHint').hidden = false;
-};
+$('btnMode').onclick = showPicker;
+$('pickClose').onclick = () => { $('picker').hidden = true; document.body.classList.remove('picking'); };
+
 $('fsHint').onclick = () => { $('fsHint').hidden = true; document.documentElement.requestFullscreen?.().catch(() => {}); };
-applyView();
-if (VIEW === 'speaker' && MODE !== 'control') $('fsHint').hidden = false;
-if (MODE === 'control') setupControl();
-S = null; accept(LOCAL ? localRead() : null);
-setInterval(tick, 100);
-pollLoop();
+document.body.classList.toggle('speaker', VIEW === 'speaker');
+
+if (PICK) {
+  $('pickClose').hidden = true;
+  showPicker();
+} else {
+  if (VIEW === 'speaker' && MODE !== 'control') $('fsHint').hidden = false;
+  if (MODE === 'control') setupControl();
+  S = null; accept(LOCAL ? localRead() : null);
+  setInterval(tick, 100);
+  pollLoop();
+}
 </script>
 </body>
 </html>
