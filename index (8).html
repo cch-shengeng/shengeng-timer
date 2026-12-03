@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>深耕年會 下午議程｜同步計時器</title>
+<style>
+:root{
+  --bg:#f2f6ef; --card:#ffffff; --ink:#1f2d24; --muted:#6b7a70; --line:#dfe7dc;
+  --green:#2f7d4f; --green-soft:#e3f0e6; --amber:#c98a00; --orange:#d9480f; --red:#c92a2a;
+  --radius:16px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;background:var(--bg);color:var(--ink);}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:8px 14px}
+button:hover{border-color:var(--green)}
+button.primary{background:var(--green);color:#fff;border-color:var(--green)}
+button.danger{color:var(--red)}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding:6px 10px}
+button.ghost:hover{color:var(--ink);border-color:var(--line)}
+input,textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;color:var(--ink)}
+.num{font-variant-numeric:tabular-nums;font-family:"Segoe UI","Roboto","Helvetica Neue",Arial,sans-serif}
+
+/* header */
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 24px;background:linear-gradient(90deg,#2f7d4f,#5aa36f);color:#fff}
+.top .title{font-size:22px;font-weight:700;letter-spacing:1px}
+.top .sub{font-size:14px;opacity:.9;margin-top:2px}
+.top .meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.top .ghost{color:#eaf5ec}
+.top .ghost:hover{color:#fff;border-color:rgba(255,255,255,.5)}
+#clock{font-size:18px;font-weight:600}
+.conn{font-size:13px;padding:4px 10px;border-radius:99px;background:rgba(255,255,255,.18);white-space:nowrap}
+.conn.bad{background:#fff;color:var(--red);font-weight:700}
+
+/* layout */
+main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:20px;padding:20px 24px;max-width:1500px;margin:0 auto}
+.leftcol{display:flex;flex-direction:column;gap:20px;min-width:0}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 1px 3px rgba(0,0,0,.06);border:1px solid var(--line)}
+
+/* timer */
+.timer{padding:22px 28px 24px;position:relative;overflow:hidden}
+.timer .lbl{font-size:14px;color:var(--muted);letter-spacing:2px}
+.timer .curTitle{font-size:clamp(20px,2.2vw,30px);font-weight:700;margin-top:6px;line-height:1.35}
+.timer .curWho{font-size:clamp(16px,1.6vw,22px);color:var(--muted);margin-top:4px;min-height:1.4em}
+.digits{font-size:clamp(84px,13vw,220px);font-weight:700;line-height:1;margin:18px 0 14px;color:var(--green);letter-spacing:2px;transition:color .3s}
+.bar{height:12px;border-radius:99px;background:var(--green-soft);overflow:hidden}
+.bar>div{height:100%;width:0;background:var(--green);border-radius:99px;transition:width .25s linear,background .3s}
+.statusLine{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:16px;color:var(--muted);flex-wrap:wrap}
+.pill{display:inline-block;padding:3px 12px;border-radius:99px;background:var(--green-soft);color:var(--green);font-weight:700}
+.st-warn .digits{color:var(--amber)} .st-warn .bar>div{background:var(--amber)} .st-warn .pill{background:#fbf1d6;color:var(--amber)}
+.st-hurry .digits{color:var(--orange)} .st-hurry .bar>div{background:var(--orange)} .st-hurry .pill{background:#fde4d8;color:var(--orange)}
+.st-over .digits{color:var(--red);animation:blink 1s steps(2,start) infinite} .st-over .bar>div{background:var(--red)} .st-over .pill{background:#fbdcdc;color:var(--red)}
+.st-paused .digits{opacity:.55}
+@keyframes blink{to{opacity:.35}}
+
+/* agenda */
+.agenda{padding:18px 20px;align-self:start}
+.agenda h2{margin:0 0 10px;font-size:18px;color:var(--green)}
+.agenda ol{list-style:none;margin:0;padding:0}
+.agenda li{display:grid;grid-template-columns:62px 1fr auto;gap:10px;align-items:center;padding:10px 10px;border-radius:12px;border-bottom:1px dashed var(--line)}
+.agenda li:last-child{border-bottom:none}
+.agenda li .t{color:var(--muted);font-weight:600}
+.agenda li .ti{font-weight:600;line-height:1.35}
+.agenda li .ti small{display:block;font-weight:400;color:var(--muted);font-size:13px;margin-top:2px}
+.agenda li .m{font-size:13px;color:var(--muted);white-space:nowrap}
+.agenda li.done{opacity:.45}
+.agenda li.cur{background:var(--green-soft);border-bottom-color:transparent;box-shadow:inset 4px 0 0 var(--green)}
+.agenda li.cur .t{color:var(--green)}
+.ctl .agenda li{cursor:pointer}
+.ctl .agenda li:hover{background:#f4f8f2}
+.ctl .agenda li.cur:hover{background:var(--green-soft)}
+
+/* control panel */
+.control{padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+.control h3{margin:0;font-size:16px;color:var(--green)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row .sp{flex:1}
+.bigbtn{font-size:20px;padding:12px 22px;border-radius:12px;font-weight:700}
+.hint{font-size:13px;color:var(--muted)}
+details{border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;color:var(--green);font-weight:700}
+textarea{width:100%;min-height:220px;font-family:Consolas,"Courier New",monospace;font-size:14px;line-height:1.6;margin-top:8px}
+.links code{background:#f4f8f2;border-radius:8px;padding:4px 8px;font-size:12px;word-break:break-all}
+.links .row{margin:4px 0}
+
+/* message banner */
+.msg{position:fixed;left:50%;top:84px;transform:translateX(-50%);background:var(--red);color:#fff;font-size:clamp(24px,3.6vw,52px);font-weight:800;padding:14px 36px;border-radius:18px;box-shadow:0 8px 30px rgba(0,0,0,.25);z-index:20;max-width:92vw;text-align:center;letter-spacing:2px}
+.bellcue{font-size:26px;font-weight:800;text-align:center;padding:12px;border-radius:12px;cursor:pointer;animation:blink 0.6s steps(2,start) 6}
+.bellcue.b1{background:#fbf1d6;color:var(--amber)} .bellcue.b2{background:#fde4d8;color:var(--orange)} .bellcue.b3{background:#fbdcdc;color:var(--red)}
+.toast{position:fixed;right:20px;bottom:20px;background:#1f2d24;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:.95}
+
+/* speaker (big-number) view */
+body.speaker{background:#0d1712;color:#e9f2eb}
+body.speaker .top{background:transparent;padding:10px 20px;opacity:.35;transition:opacity .2s}
+body.speaker .top:hover{opacity:1}
+body.speaker main{display:block;padding:0 3vw;max-width:none}
+body.speaker .agenda,body.speaker .control{display:none}
+body.speaker .timer{background:transparent;border:none;box-shadow:none;text-align:center;padding:2vh 0}
+body.speaker .timer .lbl{display:none}
+body.speaker .timer .curTitle{font-size:clamp(22px,3vw,48px);color:#e9f2eb}
+body.speaker .timer .curWho{font-size:clamp(18px,2.4vw,36px);color:#9fb7a7}
+body.speaker .digits{font-size:min(30vw,62vh);margin:2vh 0;color:#5fd08a}
+body.speaker .bar{height:16px;background:#1f3328;max-width:80vw;margin:0 auto}
+body.speaker .bar>div{background:#5fd08a}
+body.speaker .statusLine{justify-content:center;font-size:clamp(16px,1.8vw,26px);color:#9fb7a7}
+body.speaker .pill{background:#1f3328;color:#5fd08a}
+body.speaker .st-warn .digits{color:#ffc53d} body.speaker .st-warn .bar>div{background:#ffc53d}
+body.speaker .st-hurry .digits{color:#ff8a3d} body.speaker .st-hurry .bar>div{background:#ff8a3d}
+body.speaker .st-over .digits{color:#ff4d4f} body.speaker .st-over .bar>div{background:#ff4d4f}
+body.speaker .msg{top:auto;bottom:6vh;font-size:clamp(32px,5vw,80px)}
+
+@media (max-width:900px){
+  main{grid-template-columns:1fr;padding:14px}
+  .top{flex-direction:column;align-items:flex-start;padding:12px 16px}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="title" id="title"></div>
+    <div class="sub" id="subtitle"></div>
+  </div>
+  <div class="meta">
+    <span id="clock" class="num"></span>
+    <span id="conn" class="conn">連線中…</span>
+    <button id="btnSound" class="ghost" title="提示音：剩 3 分鐘響 1 聲、剩 2 分鐘響 2 聲、時間到響 3 聲">🔕 提示音關</button>
+    <button id="btnFs" class="ghost">⛶ 全螢幕</button>
+  </div>
+</header>
+
+<main>
+  <div class="leftcol">
+    <section class="card timer" id="timerCard">
+      <div class="lbl">目前進行</div>
+      <div class="curTitle" id="curTitle">—</div>
+      <div class="curWho" id="curWho"></div>
+      <div class="digits num" id="digits">--:--</div>
+      <div class="bar"><div id="barFill"></div></div>
+      <div class="statusLine">
+        <span><span class="pill" id="pill">待命</span> <span id="statusText"></span></span>
+        <span id="nextLine"></span>
+      </div>
+    </section>
+
+    <section class="card control" id="control" hidden>
+      <div class="row">
+        <h3>計時人員控制台</h3><span class="sp"></span>
+        <span class="hint">打開這個網址的任何電腦都能操作</span>
+      </div>
+      <div id="bellCue" class="bellcue" hidden title="點一下關閉"></div>
+
+      <div class="row">
+        <button class="bigbtn primary" id="btnToggle">▶ 開始</button>
+        <button class="bigbtn" id="btnRestart" title="回到本場預定時間，並立即開始">⟲ 重新計時</button>
+        <button class="bigbtn" id="btnReset" title="回到本場預定時間，停住等待">⏹ 重設</button>
+      </div>
+      <div class="row">
+        <span class="hint">調整：</span>
+        <button data-adj="-60">−1 分</button>
+        <button data-adj="-30">−30 秒</button>
+        <button data-adj="30">+30 秒</button>
+        <button data-adj="60">+1 分</button>
+        <span class="sp"></span>
+        <button id="btnPrev">⏮ 上一位</button>
+        <button id="btnNext">下一位 ⏭</button>
+      </div>
+      <div class="row">
+        <span class="hint">自訂時間：</span>
+        <input id="customMin" type="number" min="0.5" step="0.5" value="10" style="width:90px"> 分鐘
+        <button id="btnSetDur">套用（停住待命）</button>
+      </div>
+
+      <div class="row">
+        <span class="hint">提示訊息（顯示在所有螢幕）：</span>
+      </div>
+      <div class="row" id="msgPresets"></div>
+      <div class="row">
+        <input id="msgInput" placeholder="自訂訊息…" style="flex:1;min-width:180px" maxlength="80">
+        <button id="btnMsg" class="primary">送出訊息</button>
+        <button id="btnMsgClear" class="danger">清除訊息</button>
+      </div>
+
+      <div class="hint">快速鍵：空白鍵＝開始／暫停　R＝重新計時　→＝下一位　←＝上一位　（點右側議程也可直接切換）</div>
+
+      <details class="links">
+        <summary>其他電腦要開的網址</summary>
+        <div id="linkBox"></div>
+      </details>
+
+      <details>
+        <summary>編輯議程（會同步到所有螢幕）</summary>
+        <div class="hint" style="margin-top:8px">每行一項：<b>時間｜題目｜講者｜分鐘</b>，用「|」分隔；也可以直接從 Excel 複製四欄貼上。</div>
+        <textarea id="agendaText" spellcheck="false"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="btnAgendaSave" class="primary">套用議程</button>
+          <button id="btnAgendaDefault">還原網頁內建議程</button>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <section class="card agenda">
+    <h2 id="agendaHead">下午議程</h2>
+    <ol id="agendaList"></ol>
+  </section>
+</main>
+
+<div id="msgBanner" class="msg" hidden></div>
+<div id="toast" class="toast"></div>
+
+<script>
+/* =====================================================================
+   設定區（只需要改這裡）
+   ===================================================================== */
+const CONFIG = {
+  title: '深耕年會　下午議程',
+  subtitle: 'B組｜多元人才培訓與全人照護教育',
+
+  // 貼上 Google Apps Script「網頁應用程式」網址（/exec 結尾）。
+  // 留空 = 單機模式：只有同一台電腦、同一個瀏覽器的不同視窗會同步（方便先測試）。
+  GAS_URL: '',
+
+  defaultRoom: 'B',       // 網址可加 ?room=A 讓不同會場各自計時
+  // 顏色與按鈴（以「剩餘秒數」計；10 分鐘場次＝第 7 分鐘黃、第 8 分鐘橘紅、講滿 10 分鐘紅）
+  yellowAt: 180,          // 剩 3 分鐘：變黃色，按鈴 1 響
+  orangeAt: 120,          // 剩 2 分鐘：變橘紅色，按鈴 2 響（建議在此時結束報告）
+                          // 時間到：變紅色閃爍，按鈴 3 響，之後顯示超時 +0:15
+  pollMs: 1000,           // 每幾毫秒向後台同步一次
+
+  msgPresets: ['剩 3 分鐘', '剩 2 分鐘，請準備結束', '時間到，謝謝', '進入 Q&A', '休息時間'],
+
+  // 內建議程（範例，請換成正式議程；控制台也可直接編輯並同步）
+  agenda: {
+    B: [
+      { time: '13:30', title: '座長開場',           who: '座長',   min: 5  },
+      { time: '13:35', title: '講題 1（待填）',     who: '講者 1', min: 10 },
+      { time: '13:45', title: '講題 2（待填）',     who: '講者 2', min: 10 },
+      { time: '13:55', title: '講題 3（待填）',     who: '講者 3', min: 10 },
+      { time: '14:05', title: '講題 4（待填）',     who: '講者 4', min: 10 },
+      { time: '14:15', title: '講題 5（待填）',     who: '講者 5', min: 10 },
+      { time: '14:25', title: '講題 6（待填）',     who: '講者 6', min: 10 },
+      { time: '14:35', title: '中場休息',           who: '',       min: 15 },
+      { time: '14:50', title: '講題 7（待填）',     who: '講者 7', min: 10 },
+      { time: '15:00', title: '講題 8（待填）',     who: '講者 8', min: 10 },
+      { time: '15:10', title: '講題 9（待填）',     who: '講者 9', min: 10 },
+      { time: '15:20', title: '講題 10（待填）',    who: '講者 10', min: 10 },
+      { time: '15:30', title: '講題 11（待填）',    who: '講者 11', min: 10 },
+      { time: '15:40', title: '講題 12（待填）',    who: '講者 12', min: 10 },
+      { time: '15:50', title: '綜合討論與座長總結', who: '座長',   min: 15 },
+    ],
+  },
+};
+
+/* =====================================================================
+   計時邏輯（與 Code.gs 相同，修改時兩邊一起改）
+   ===================================================================== */
+function clampSec(v){ v = Math.round(Number(v) || 600); return Math.min(6*3600, Math.max(1, v)); }
+function cleanAgenda(a){
+  if (!Array.isArray(a) || !a.length) return null;
+  return a.slice(0, 60).map(function(it){
+    return { time: String(it.time||'').slice(0,20), title: String(it.title||'').slice(0,80),
+             who: String(it.who||'').slice(0,60), min: Math.min(600, Math.max(0, Number(it.min)||0)) };
+  });
+}
+function applyCmd(s, c, now){
+  s = JSON.parse(JSON.stringify(s));
+  if (!s.rev && Number(c.initSec) > 0) { s.dur = s.left = clampSec(c.initSec); }
+  var rem = s.status === 'running' ? (s.endAt - now) / 1000 : s.left;
+  switch (c.cmd) {
+    case 'start':   if (s.status !== 'running') { s.endAt = now + s.left*1000; s.status = 'running'; } break;
+    case 'pause':   if (s.status === 'running') { s.left = rem; s.status = 'paused'; } break;
+    case 'reset':   s.status = 'idle'; s.left = s.dur; s.endAt = 0; break;
+    case 'restart': s.status = 'running'; s.left = s.dur; s.endAt = now + s.dur*1000; break;
+    case 'adjust': {
+      var d = Number(c.sec) || 0;
+      if (s.status === 'running') s.endAt += d*1000; else s.left += d;
+      s.dur = Math.max(1, s.dur + d);
+      break;
+    }
+    case 'goto':    s.idx = Math.max(0, Math.floor(Number(c.idx)||0)); s.dur = s.left = clampSec(c.sec); s.status = 'idle'; s.endAt = 0; break;
+    case 'setdur':  s.dur = s.left = clampSec(c.sec); s.status = 'idle'; s.endAt = 0; break;
+    case 'msg':     s.msg = String(c.text||'').slice(0,80); s.msgAt = now; break;
+    case 'agenda':  s.agenda = cleanAgenda(c.agenda); if (s.agenda && s.idx >= s.agenda.length) s.idx = s.agenda.length - 1; break;
+    default: return s;
+  }
+  s.rev = (s.rev||0) + 1; s.updatedAt = now;
+  return s;
+}
+
+/* =====================================================================
+   頁面狀態
+   ===================================================================== */
+const Q = new URLSearchParams(location.search);
+const MODE = Q.get('mode') === 'control' ? 'control' : 'display';
+const VIEW = Q.get('view') === 'speaker' ? 'speaker' : 'full';
+const ROOM = ((Q.get('room') || CONFIG.defaultRoom).replace(/[^\w-]/g,'').slice(0,20)) || 'B';
+const LOCAL = !CONFIG.GAS_URL;
+const LS_STATE = 'syncTimer_state_' + ROOM;
+
+let S = null;            // 目前狀態
+let offset = 0;          // 伺服器時間 − 本機時間（毫秒）
+let samples = [];
+let epoch = 0;           // 每送出一次指令 +1，用來丟棄過期的輪詢結果
+let pending = 0;
+let lastOk = 0, connErr = false;
+let prevRem = null, prevRev = -1;
+let soundOn = false, audioCtx = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const serverNow = () => Date.now() + offset;
+
+function defaultAgenda(){ return CONFIG.agenda[ROOM] || CONFIG.agenda[Object.keys(CONFIG.agenda)[0]] || []; }
+function agenda(){ return (S && Array.isArray(S.agenda) && S.agenda.length) ? S.agenda : defaultAgenda(); }
+function itemSec(i){ const it = agenda()[i]; const m = it ? Number(it.min) : 0; return clampSec((m > 0 ? m : 10) * 60); }
+function blankState(){ return { rev:0, idx:0, dur:600, status:'idle', left:600, endAt:0, msg:'', msgAt:0, agenda:null }; }
+function normalize(s){
+  s = Object.assign(blankState(), s || {});
+  if (!s.rev) { const tmp = S; S = s; s.dur = s.left = itemSec(s.idx || 0); S = tmp; }
+  return s;
+}
+function remaining(){
+  if (!S) return 0;
+  return S.status === 'running' ? (S.endAt - serverNow()) / 1000 : S.left;
+}
+
+/* ---------- 時間格式 ---------- */
+function fmt(sec){
+  sec = Math.max(0, sec);
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), s = sec%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(s).padStart(2,'0');
+}
+function fmtRem(rem){
+  if (rem > 0) return fmt(Math.ceil(rem - 1e-6));
+  return '+' + fmt(Math.floor(-rem));
+}
+
+/* =====================================================================
+   同步：單機模式（localStorage）或 Apps Script 後台
+   ===================================================================== */
+function localRead(){ try { return JSON.parse(localStorage.getItem(LS_STATE)); } catch(e){ return null; } }
+function localWrite(s){ try { localStorage.setItem(LS_STATE, JSON.stringify(s)); } catch(e){} }
+
+function addSample(srvNow, t0, t1){
+  if (!srvNow) return;
+  samples.push({ rtt: t1 - t0, off: srvNow - (t0 + t1) / 2 });
+  if (samples.length > 12) samples.shift();
+  offset = samples.reduce((a, b) => b.rtt < a.rtt ? b : a).off;   // 取來回最快的一次
+}
+
+function accept(raw){
+  const s = normalize(raw);
+  const agendaChanged = !S || JSON.stringify(S.agenda) !== JSON.stringify(s.agenda) || S.idx !== s.idx;
+  S = s;
+  if (agendaChanged) renderAgenda();
+  renderState();
+}
+
+let polling = false;
+async function poll(){
+  if (LOCAL) { accept(localRead()); lastOk = Date.now(); return; }
+  if (polling || pending) return;
+  polling = true;
+  const myEpoch = epoch, t0 = Date.now();
+  try {
+    const r = await fetch(CONFIG.GAS_URL + '?room=' + encodeURIComponent(ROOM) + '&t=' + t0, { cache: 'no-store' });
+    const j = await r.json();
+    const t1 = Date.now();
+    addSample(j.now, t0, t1);
+    if (myEpoch === epoch && !pending) accept(j.state);
+    lastOk = Date.now(); connErr = false;
+  } catch (e) {
+    connErr = true;
+  } finally {
+    polling = false;
+  }
+}
+function pollLoop(){
+  poll().finally(() => setTimeout(pollLoop, document.hidden ? 4000 : (LOCAL ? 500 : CONFIG.pollMs)));
+}
+
+async function send(c){
+  if (!S) return;
+  c.initSec = itemSec(S.idx || 0);
+  epoch++;
+  if (LOCAL) {
+    const cur = normalize(localRead() || S);
+    const ns = applyCmd(cur, c, Date.now());
+    localWrite(ns); accept(ns);
+    return;
+  }
+  // 先在本機立即反應，再以後台結果為準
+  accept(applyCmd(S, c, serverNow()));
+  pending++;
+  try {
+    const r = await fetch(CONFIG.GAS_URL, { method: 'POST', body: JSON.stringify({ room: ROOM, c }) });
+    const j = await r.json();
+    if (!j.ok) toast('後台錯誤：' + (j.error || '未知'));
+    if (j.state) { S = null; accept(j.state); }
+    lastOk = Date.now(); connErr = false;
+  } catch (e) {
+    connErr = true; toast('送出失敗（網路中斷？）請再按一次');
+  } finally {
+    pending--; epoch++;
+  }
+}
+window.addEventListener('storage', e => { if (LOCAL && e.key === LS_STATE) accept(localRead()); });
+
+/* =====================================================================
+   畫面
+   ===================================================================== */
+function renderAgenda(){
+  const a = agenda(), idx = S ? S.idx : 0;
+  $('agendaList').innerHTML = a.map((it, i) =>
+    `<li data-i="${i}" class="${i === idx ? 'cur' : (i < idx ? 'done' : '')}">
+       <span class="t num">${esc(it.time)}</span>
+       <span class="ti">${esc(it.title)}${it.who ? `<small>${esc(it.who)}</small>` : ''}</span>
+       <span class="m">${Number(it.min) ? esc(it.min) + ' 分' : ''}</span>
+     </li>`).join('');
+  const cur = a[idx] || {};
+  $('curTitle').textContent = cur.title || '—';
+  $('curWho').textContent = cur.who || '';
+  const nx = a[idx + 1];
+  $('nextLine').textContent = nx ? '下一項：' + nx.title + (nx.who ? '／' + nx.who : '') : '（最後一項）';
+  if (MODE === 'control' && document.activeElement !== $('agendaText')) $('agendaText').value = agendaToText(a);
+  const curLi = $('agendaList').querySelector('li.cur');
+  if (curLi && VIEW !== 'speaker') curLi.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+function renderState(){
+  if (!S) return;
+  const t = $('btnToggle');
+  if (t) t.textContent = S.status === 'running' ? '⏸ 暫停' : (S.status === 'paused' ? '▶ 繼續' : '▶ 開始');
+  const banner = $('msgBanner');
+  if (S.msg) { banner.textContent = S.msg; banner.hidden = false; } else banner.hidden = true;
+  tick();
+}
+
+function tick(){
+  $('clock').textContent = new Date(serverNow()).toLocaleTimeString('zh-TW', { hour12: false });
+  if (LOCAL) { $('conn').textContent = '● 單機模式'; $('conn').className = 'conn'; }
+  else if (connErr && Date.now() - lastOk > 4000) { $('conn').textContent = '● 連線中斷，重試中…'; $('conn').className = 'conn bad'; }
+  else if (lastOk) { $('conn').textContent = '● 已同步'; $('conn').className = 'conn'; }
+  if (!S) return;
+
+  const rem = remaining();
+  const txt = fmtRem(rem);
+  if ($('digits').textContent !== txt) $('digits').textContent = txt;
+
+  let st = 'ok';
+  if (rem <= 0) st = 'over'; else if (rem <= CONFIG.orangeAt) st = 'hurry'; else if (rem <= CONFIG.yellowAt) st = 'warn';
+  const card = $('timerCard');
+  card.className = 'card timer st-' + st + (S.status !== 'running' ? ' st-paused' : '');
+  const pct = S.dur > 0 ? Math.min(100, Math.max(0, (1 - Math.max(rem, 0) / S.dur) * 100)) : 0;
+  $('barFill').style.width = pct.toFixed(1) + '%';
+
+  const pill = S.status === 'running' ? (rem <= 0 ? '已超時' : '計時中') : (S.status === 'paused' ? '已暫停' : '待命');
+  $('pill').textContent = pill;
+  $('statusText').textContent = '預定 ' + fmt(Math.round(S.dur));
+  document.title = txt + '｜' + CONFIG.title.replace(/\s+/g, ' ');
+
+  // 按鈴提醒：剩 3 分鐘 1 響、剩 2 分鐘 2 響、時間到 3 響（只在倒數自然經過時觸發）
+  if (S.status === 'running' && prevRem !== null && prevRev === S.rev) {
+    if (CONFIG.yellowAt > 0 && prevRem > CONFIG.yellowAt && rem <= CONFIG.yellowAt) bell(1);
+    if (CONFIG.orangeAt > 0 && prevRem > CONFIG.orangeAt && rem <= CONFIG.orangeAt) bell(2);
+    if (prevRem > 0 && rem <= 0) bell(3);
+  }
+  prevRem = rem; prevRev = S.rev;
+}
+
+/* ---------- 按鈴提醒：控制台顯示「請按鈴 N 響」，有開提示音的電腦同時響 N 聲 ---------- */
+const BELL_TXT = ['', '一', '兩', '三'];
+function bell(n){
+  ding(n);
+  if (MODE !== 'control') return;
+  const c = $('bellCue');
+  c.textContent = '🔔 請按鈴 ' + BELL_TXT[n] + ' 響';
+  c.className = 'bellcue b' + n; c.hidden = false;
+  clearTimeout(bell._t); bell._t = setTimeout(() => c.hidden = true, 10000);
+}
+
+/* ---------- 提示音 ---------- */
+function ding(n){
+  if (!soundOn || !audioCtx) return;
+  for (let i = 0; i < n; i++) {
+    const t = audioCtx.currentTime + i * 0.55;
+    [[880, .5], [1760, .12]].forEach(([f, v]) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 1.4);
+    });
+  }
+}
+$('btnSound').onclick = () => {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  audioCtx.resume();
+  soundOn = !soundOn;
+  $('btnSound').textContent = soundOn ? '🔔 提示音開' : '🔕 提示音關';
+  if (soundOn) ding(1);
+};
+$('btnFs').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen?.();
+};
+
+function toast(m){ const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
+
+/* =====================================================================
+   控制台
+   ===================================================================== */
+function agendaToText(a){ return a.map(it => [it.time, it.title, it.who, it.min].join(' | ')).join('\n'); }
+function textToAgenda(txt){
+  return txt.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
+    const f = (l.includes('\t') ? l.split('\t') : l.split(/[|｜]/)).map(x => x.trim());
+    let min = Number(f[3]); if (!(min >= 0)) min = 10;
+    return { time: f[0] || '', title: f[1] || '', who: f[2] || '', min };
+  });
+}
+function go(i){
+  const a = agenda(); if (!a.length) return;
+  i = Math.max(0, Math.min(a.length - 1, i));
+  send({ cmd: 'goto', idx: i, sec: itemSec(i) });
+}
+
+function setupControl(){
+  document.body.classList.add('ctl');
+  $('control').hidden = false;
+  $('btnToggle').onclick = () => send({ cmd: S.status === 'running' ? 'pause' : 'start' });
+  $('btnRestart').onclick = () => send({ cmd: 'restart' });
+  $('btnReset').onclick = () => send({ cmd: 'reset' });
+  document.querySelectorAll('[data-adj]').forEach(b => b.onclick = () => send({ cmd: 'adjust', sec: Number(b.dataset.adj) }));
+  $('btnPrev').onclick = () => go(S.idx - 1);
+  $('btnNext').onclick = () => go(S.idx + 1);
+  $('btnSetDur').onclick = () => { const m = Number($('customMin').value); if (m > 0) send({ cmd: 'setdur', sec: m * 60 }); };
+  $('agendaList').onclick = e => { const li = e.target.closest('li[data-i]'); if (li) go(Number(li.dataset.i)); };
+
+  $('msgPresets').innerHTML = CONFIG.msgPresets.map(m => `<button data-msg="${esc(m)}">${esc(m)}</button>`).join('');
+  $('msgPresets').onclick = e => { const b = e.target.closest('[data-msg]'); if (b) send({ cmd: 'msg', text: b.dataset.msg }); };
+  $('btnMsg').onclick = () => { const v = $('msgInput').value.trim(); if (v) send({ cmd: 'msg', text: v }); };
+  $('btnMsgClear').onclick = () => send({ cmd: 'msg', text: '' });
+
+  $('bellCue').onclick = () => $('bellCue').hidden = true;
+  $('btnAgendaSave').onclick = () => {
+    const a = textToAgenda($('agendaText').value);
+    if (!a.length) return toast('議程是空的');
+    send({ cmd: 'agenda', agenda: a }).then(() => toast('議程已同步'));
+  };
+  $('btnAgendaDefault').onclick = () => { send({ cmd: 'agenda', agenda: null }); $('agendaText').value = agendaToText(defaultAgenda()); };
+
+  const base = location.href.split('?')[0];
+  const roomQ = 'room=' + encodeURIComponent(ROOM);
+  const links = [
+    ['座長／會場電腦（議程＋計時）', base + '?' + roomQ],
+    ['講者提示螢幕（大字倒數）', base + '?' + roomQ + '&view=speaker'],
+    ['計時人員控制台', base + '?' + roomQ + '&mode=control'],
+  ];
+  $('linkBox').innerHTML = links.map(([n, u]) => `<div class="row"><span style="min-width:190px">${n}</span><code>${esc(u)}</code><button data-copy="${esc(u)}">複製</button></div>`).join('');
+  $('linkBox').onclick = e => { const b = e.target.closest('[data-copy]'); if (b) navigator.clipboard?.writeText(b.dataset.copy).then(() => toast('已複製網址')); };
+
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space') { e.preventDefault(); $('btnToggle').click(); }
+    else if (e.key === 'r' || e.key === 'R') send({ cmd: 'restart' });
+    else if (e.key === 'ArrowRight') go(S.idx + 1);
+    else if (e.key === 'ArrowLeft') go(S.idx - 1);
+  });
+}
+
+/* =====================================================================
+   啟動
+   ===================================================================== */
+$('title').textContent = CONFIG.title;
+$('subtitle').textContent = CONFIG.subtitle + (Object.keys(CONFIG.agenda).length > 1 || ROOM !== CONFIG.defaultRoom ? '（會場 ' + ROOM + '）' : '');
+if (VIEW === 'speaker') document.body.classList.add('speaker');
+if (MODE === 'control') setupControl();
+S = null; accept(LOCAL ? localRead() : null);
+setInterval(tick, 100);
+pollLoop();
+</script>
+</body>
+</html>
