@@ -47,6 +47,18 @@ main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:2
 .digits{font-size:clamp(84px,13vw,220px);font-weight:700;line-height:1;margin:18px 0 14px;color:var(--green);letter-spacing:2px;transition:color .3s}
 .bar{height:12px;border-radius:99px;background:var(--green-soft);overflow:hidden}
 .bar>div{height:100%;width:0;background:var(--green);border-radius:99px;transition:width .25s linear,background .3s}
+body:not(.speaker) .bar{height:18px}
+.ticks{position:relative;height:62px;margin-top:4px}
+.ticks span{position:absolute;top:0;transform:translateX(-50%);font-size:13px;font-weight:700;white-space:nowrap;text-align:center;line-height:1.35}
+.ticks span b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.ticks span i{display:block;width:2px;height:8px;margin:0 auto 2px;background:currentColor}
+.ticks .k1{color:var(--amber)} .ticks .k2{color:var(--orange)} .ticks .k3{color:var(--red);transform:translateX(-100%);text-align:right}
+.ticks .k3 i{margin:0 0 2px auto}
+.ticks em{font-style:normal;font-weight:400;font-size:12px;display:block;color:var(--muted)}
+body.speaker .ticks{display:none}
+.nextBell{font-size:18px;padding:10px 14px;border-radius:12px;background:#f4f8f2;color:var(--ink)}
+.nextBell b{font-variant-numeric:tabular-nums}
+.nextBell.soon{background:#fff3cd;color:#7a5200;font-weight:700;animation:blink .8s steps(2,start) infinite}
 .statusLine{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:16px;color:var(--muted);flex-wrap:wrap}
 .pill{display:inline-block;padding:3px 12px;border-radius:99px;background:var(--green-soft);color:var(--green);font-weight:700}
 .st-warn .digits{color:var(--amber)} .st-warn .bar>div{background:var(--amber)} .st-warn .pill{background:#fbf1d6;color:var(--amber)}
@@ -114,6 +126,24 @@ body.speaker .st-over .digits{color:#ff4d4f} body.speaker .st-over .bar>div{back
 body.speaker .msg{top:auto;bottom:6vh;font-size:clamp(32px,5vw,80px)}
 body.speaker .top{opacity:0}
 body.speaker #nextLine{display:none}
+.rules{display:none}
+body.speaker .rules{display:block;margin:1.8vh auto 0;max-width:1100px}
+body.speaker .digits{font-size:min(26vw,40vh);margin:1vh 0 1.5vh}
+body.speaker .timer{padding:1vh 0}
+body.speaker .timer .curWho{margin-top:0}
+.rules .rhead{font-size:clamp(15px,1.6vw,24px);color:#9fb7a7;margin-bottom:1.2vh}
+.rules .rhead b{color:#ff8a3d}
+.rules .rrow{display:flex;gap:1.2vw;justify-content:center;flex-wrap:wrap}
+.rules .r{flex:1;min-width:170px;max-width:340px;border:2px solid #2a4436;border-radius:14px;padding:1vh 1vw;color:#9fb7a7;font-size:clamp(15px,1.6vw,24px);line-height:1.45;transition:all .3s}
+.rules .r b{display:block;font-size:1.25em;color:#e9f2eb}
+.rules .r .dot{display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-right:.4em;vertical-align:-.05em}
+.rules .r1 .dot{background:#ffc53d} .rules .r2 .dot{background:#ff8a3d} .rules .r3 .dot{background:#ff4d4f}
+.rules .r.on{color:#0d1712} .rules .r.on b{color:#0d1712}
+.rules .r1.on{background:#ffc53d;border-color:#ffc53d} .rules .r2.on{background:#ff8a3d;border-color:#ff8a3d} .rules .r3.on{background:#ff4d4f;border-color:#ff4d4f}
+.rules .r.on .dot{background:#0d1712}
+.rules .r.past{opacity:.45}
+.rules .best{display:inline-block;font-size:.8em;font-weight:700;background:#ff8a3d;color:#0d1712;border-radius:99px;padding:0 .6em;margin-left:.4em}
+.rules .r2.on .best{background:#0d1712;color:#ff8a3d}
 body.speaker{cursor:default}
 .fsHint{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(13,23,18,.82);color:#e9f2eb;font-size:clamp(22px,3vw,40px);font-weight:700;cursor:pointer;text-align:center;line-height:1.8}
 .fsHint small{display:block;font-size:.5em;font-weight:400;color:#9fb7a7}
@@ -162,11 +192,13 @@ body.picking main, body.picking .top{visibility:hidden}
       <div class="curTitle" id="curTitle">—</div>
       <div class="curWho" id="curWho"></div>
       <div class="digits num" id="digits">--:--</div>
-      <div class="bar"><div id="barFill"></div></div>
+      <div class="bar" id="bar"><div id="barFill"></div></div>
+      <div class="ticks" id="ticks"></div>
       <div class="statusLine">
         <span><span class="pill" id="pill">待命</span> <span id="statusText"></span></span>
         <span id="nextLine"></span>
       </div>
+      <div class="rules" id="rules"></div>
     </section>
 
     <section class="card control" id="control" hidden>
@@ -175,6 +207,7 @@ body.picking main, body.picking .top{visibility:hidden}
         <span class="hint">打開這個網址的任何電腦都能操作</span>
       </div>
       <div id="bellCue" class="bellcue" hidden title="點一下關閉"></div>
+      <div id="nextBell" class="nextBell"></div>
 
       <div class="row">
         <button class="bigbtn primary" id="btnToggle">▶ 開始</button>
@@ -501,6 +534,8 @@ function tick(){
   $('pill').textContent = pill;
   $('statusText').textContent = '預定 ' + fmt(Math.round(S.dur));
   document.title = txt + '｜' + CONFIG.title.replace(/\s+/g, ' ');
+  if (VIEW === 'speaker') renderRules(rem); else renderZones();
+  if (MODE === 'control') renderNextBell(rem);
 
   // 按鈴提醒：剩 3 分鐘 1 響、剩 2 分鐘 2 響、時間到 3 響（只在倒數自然經過時觸發）
   if (S.status === 'running' && prevRem !== null && prevRev === S.rev) {
@@ -509,6 +544,61 @@ function tick(){
     if (prevRem > 0 && rem <= 0) bell(3);
   }
   prevRem = rem; prevRev = S.rev;
+}
+
+/* ---------- 計時長條：預先標出黃／橘紅／紅三段與按鈴點 ---------- */
+let zonesKey = '';
+function bellPoints(dur){
+  const pts = [];
+  if (dur > CONFIG.yellowAt) pts.push({ n: 1, at: dur - CONFIG.yellowAt, bell: '一響' });
+  if (dur > CONFIG.orangeAt) pts.push({ n: 2, at: dur - CONFIG.orangeAt, bell: '兩響', best: true });
+  pts.push({ n: 3, at: dur, bell: '三響' });
+  return pts;
+}
+function renderZones(){
+  const dur = Math.round(S.dur);
+  if (String(dur) === zonesKey) return;
+  zonesKey = String(dur);
+  const pct = s => Math.min(100, Math.max(0, s / dur * 100)).toFixed(2);
+  const y = pct(dur - CONFIG.yellowAt), o = pct(dur - CONFIG.orangeAt);
+  $('bar').style.background = `linear-gradient(90deg,#dcefe1 0 ${y}%,#f9e3a6 ${y}% ${o}%,#f8c4a8 ${o}% 100%)`;
+  $('ticks').innerHTML = bellPoints(dur).map(p =>
+    `<span class="k${p.n}" style="left:${pct(p.at)}%"><i></i><b>${fmt(p.at)}</b>🔔${p.bell}${p.best ? '<em>最佳結束</em>' : ''}</span>`).join('');
+}
+function renderNextBell(rem){
+  const el = $('nextBell'), dur = Math.round(S.dur);
+  const nx = bellPoints(dur).find(p => rem > dur - p.at);
+  if (!nx) { el.innerHTML = '已超時，按鈴三響後請提醒講者結束'; el.className = 'nextBell'; return; }
+  const left = rem - (dur - nx.at);
+  el.innerHTML = `下一次按鈴：<b>${fmtAt(nx.at)}　🔔 ${nx.bell}</b>　還有 <b>${fmt(Math.ceil(left))}</b>` + (S.status !== 'running' ? '（尚未計時）' : '');
+  el.className = 'nextBell' + (S.status === 'running' && left <= 10 ? ' soon' : '');
+}
+
+/* ---------- 講師畫面的按鈴規則說明（依本場預定時間自動換算） ---------- */
+function fmtAt(sec){
+  sec = Math.max(0, Math.round(sec));
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return '第 ' + m + ' 分鐘' + (s ? ' ' + s + ' 秒' : '');
+}
+let rulesKey = '';
+function renderRules(rem){
+  const dur = Math.round(S.dur);
+  const stage = rem <= 0 ? 3 : rem <= CONFIG.orangeAt ? 2 : rem <= CONFIG.yellowAt ? 1 : 0;
+  const key = dur + '|' + stage;
+  if (key === rulesKey) return;
+  rulesKey = key;
+  const items = [];
+  if (dur > CONFIG.yellowAt) items.push({ n: 1, at: dur - CONFIG.yellowAt, bell: '一響', label: '黃色' });
+  if (dur > CONFIG.orangeAt) items.push({ n: 2, at: dur - CONFIG.orangeAt, bell: '兩響', label: '橘紅色', best: true });
+  items.push({ n: 3, at: dur, bell: '三響', label: '紅色・時間到' });
+  const best = items.find(i => i.best);
+  $('rules').innerHTML =
+    `<div class="rhead">全程 ${fmt(dur).replace(/:00$/, '')}${dur % 60 ? '' : ' 分鐘'}${best ? '　｜　<b>最佳結束：' + fmtAt(best.at) + '</b>' : ''}</div>
+     <div class="rrow">${items.map(i =>
+       `<div class="r r${i.n}${stage === i.n ? ' on' : (stage > i.n ? ' past' : '')}">
+          <b><span class="dot"></span>${fmtAt(i.at)}${i.best ? '<span class="best">最佳結束</span>' : ''}</b>
+          ${i.label}　🔔 ${i.bell}
+        </div>`).join('')}</div>`;
 }
 
 /* ---------- 按鈴提醒：控制台顯示「請按鈴 N 響」，有開提示音的電腦同時響 N 聲 ---------- */
