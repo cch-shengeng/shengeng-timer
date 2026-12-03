@@ -89,6 +89,7 @@ textarea{width:100%;min-height:220px;font-family:Consolas,"Courier New",monospac
 .msg{position:fixed;left:50%;top:84px;transform:translateX(-50%);background:var(--red);color:#fff;font-size:clamp(24px,3.6vw,52px);font-weight:800;padding:14px 36px;border-radius:18px;box-shadow:0 8px 30px rgba(0,0,0,.25);z-index:20;max-width:92vw;text-align:center;letter-spacing:2px}
 .bellcue{font-size:26px;font-weight:800;text-align:center;padding:12px;border-radius:12px;cursor:pointer;animation:blink 0.6s steps(2,start) 6}
 .bellcue.b1{background:#fbf1d6;color:var(--amber)} .bellcue.b2{background:#fde4d8;color:var(--orange)} .bellcue.b3{background:#fbdcdc;color:var(--red)}
+.syncWarn{position:fixed;left:16px;bottom:16px;z-index:35;background:var(--red);color:#fff;font-size:15px;font-weight:700;padding:10px 16px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:90vw}
 .toast{position:fixed;right:20px;bottom:20px;background:#1f2d24;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 .toast.show{opacity:.95}
 
@@ -217,6 +218,7 @@ body.speaker{cursor:default}
 
 <div id="msgBanner" class="msg" hidden></div>
 <div id="toast" class="toast"></div>
+<div id="syncWarn" class="syncWarn" hidden></div>
 <div id="fsHint" class="fsHint" hidden>點一下畫面，進入全螢幕計時器<small>（之後按 Esc 可離開全螢幕；滑鼠移到最上方可看到按鈕）</small></div>
 
 <script>
@@ -449,9 +451,11 @@ function renderState(){
 
 function tick(){
   $('clock').textContent = new Date(serverNow()).toLocaleTimeString('zh-TW', { hour12: false });
-  if (LOCAL) { $('conn').textContent = '● 單機模式'; $('conn').className = 'conn'; }
-  else if (connErr && Date.now() - lastOk > 4000) { $('conn').textContent = '● 連線中斷，重試中…'; $('conn').className = 'conn bad'; }
+  let warn = '';
+  if (LOCAL) { $('conn').textContent = '● 單機模式'; $('conn').className = 'conn'; warn = '⚠ 單機模式：沒有連到後台，不會和其他電腦同步（請按 Ctrl+F5 重新整理）'; }
+  else if (connErr && Date.now() - lastOk > 4000) { $('conn').textContent = '● 連線中斷，重試中…'; $('conn').className = 'conn bad'; warn = '⚠ 連不到同步後台，重試中…（請檢查網路是否可連 script.google.com）'; }
   else if (lastOk) { $('conn').textContent = '● 已同步'; $('conn').className = 'conn'; }
+  if ($('syncWarn').textContent !== warn) { $('syncWarn').textContent = warn; $('syncWarn').hidden = !warn; }
   if (!S) return;
 
   const rem = remaining();
