@@ -66,6 +66,10 @@ body.speaker .ticks{display:none}
 .sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px}
 .sw1{background:var(--amber)} .sw2{background:var(--orange)} .sw3{background:var(--red)}
 select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:none;border-radius:0;padding:8px 16px;background:#fff}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--green);color:#fff;font-weight:700}
 .nextBell{font-size:18px;padding:10px 14px;border-radius:12px;background:#f4f8f2;color:var(--ink)}
 .nextBell b{font-variant-numeric:tabular-nums}
 .nextBell.soon{background:#fff3cd;color:#7a5200;font-weight:700;animation:blink .8s steps(2,start) infinite}
@@ -220,12 +224,20 @@ body.picking main, body.picking .top{visibility:hidden}
       <div id="nextBell" class="nextBell"></div>
 
       <div class="row">
+        <span class="hint">計時方式：</span>
+        <div class="seg" id="countSeg">
+          <button data-count="down">⏬ 倒數計時</button>
+          <button data-count="up">⏫ 累計計時</button>
+        </div>
+        <span class="hint" id="countHint"></span>
+      </div>
+      <div class="row">
         <button class="bigbtn primary" id="btnToggle">▶ 開始</button>
         <button class="bigbtn" id="btnRestart" title="回到本場預定時間，並立即開始">⟲ 重新計時</button>
         <button class="bigbtn" id="btnReset" title="回到本場預定時間，停住等待">⏹ 重設</button>
       </div>
       <div class="row">
-        <span class="hint">調整：</span>
+        <span class="hint" id="adjLabel">調整剩餘時間：</span>
         <button data-adj="-60">−1 分</button>
         <button data-adj="-30">−30 秒</button>
         <button data-adj="30">+30 秒</button>
@@ -337,6 +349,7 @@ const CONFIG = {
   yellowAt: 180,          // 剩 3 分鐘：變黃色
   orangeAt: 120,          // 剩 2 分鐘：變橘紅色（最佳結束）
   remindMode: 'bell',     // 'bell' 按鈴（一／兩／三響）、'sign' 舉牌、'none' 只變色不提醒
+  countMode: 'down',      // 'down' 倒數計時、'up' 累計計時（控制台可切換，同步到所有螢幕）
   pollMs: 1000,           // 每幾毫秒向後台同步一次
 
   msgPresets: ['剩 3 分鐘', '剩 2 分鐘，請準備結束', '時間到，謝謝', '進入 Q&A', '休息時間'],
@@ -382,7 +395,8 @@ function cleanRules(r){
     mode: ['bell', 'sign', 'none'].indexOf(r.mode) >= 0 ? r.mode : 'bell',
     bells: [0, 1, 2].map(function(i){ return Math.min(9, Math.max(0, Math.round(Number((r.bells || [])[i]) || 0))); }),
     signs: [0, 1, 2].map(function(i){ return String((r.signs || [])[i] || '').slice(0, 20); }),
-    best: r.best !== false
+    best: r.best !== false,
+    count: r.count === 'up' ? 'up' : 'down'
   };
 }
 function applyCmd(s, c, now){
@@ -558,6 +572,11 @@ function renderState(){
   if (!S) return;
   const t = $('btnToggle');
   if (t) t.textContent = S.status === 'running' ? '⏸ 暫停' : (S.status === 'paused' ? '▶ 繼續' : '▶ 開始');
+  if (MODE === 'control') {
+    const c = R().count;
+    document.querySelectorAll('#countSeg [data-count]').forEach(b => b.classList.toggle('on', b.dataset.count === c));
+    $('adjLabel').textContent = c === 'up' ? '調整預定時間：' : '調整剩餘時間：';
+  }
   const banner = $('msgBanner');
   if (S.msg) { banner.textContent = S.msg; banner.hidden = false; } else banner.hidden = true;
   tick();
@@ -573,7 +592,8 @@ function tick(){
   if (!S) return;
 
   const rem = remaining();
-  const txt = fmtRem(rem);
+  const up = R().count === 'up';
+  const txt = up ? fmt(Math.floor(Math.max(0, S.dur - rem) + 1e-6)) : fmtRem(rem);
   if ($('digits').textContent !== txt) $('digits').textContent = txt;
 
   let st = 'ok';
@@ -585,7 +605,9 @@ function tick(){
 
   const pill = S.status === 'running' ? (rem <= 0 ? '已超時' : '計時中') : (S.status === 'paused' ? '已暫停' : '待命');
   $('pill').textContent = pill;
-  $('statusText').textContent = '預定 ' + fmt(Math.round(S.dur));
+  $('statusText').textContent = up
+    ? '累計計時・預定 ' + fmt(Math.round(S.dur)) + (rem > 0 ? '（剩 ' + fmtRem(rem) + '）' : '（超時 ' + fmtRem(rem).slice(1) + '）')
+    : '倒數計時・預定 ' + fmt(Math.round(S.dur));
   document.title = txt + '｜' + CONFIG.title.replace(/\s+/g, ' ');
   if (VIEW === 'speaker') renderRules(rem); else renderZones();
   if (MODE === 'control') renderNextBell(rem);
@@ -613,6 +635,7 @@ function R(){
     bells: [0, 1, 2].map(i => Array.isArray(r.bells) ? Math.min(9, Math.max(0, Math.round(Number(r.bells[i]) || 0))) : [1, 2, 3][i]),
     signs: [0, 1, 2].map(i => Array.isArray(r.signs) ? String(r.signs[i] || '') : ''),
     best: r.best !== false,
+    count: r.count === 'up' || r.count === 'down' ? r.count : (CONFIG.countMode === 'up' ? 'up' : 'down'),
   };
 }
 function stageOf(rem, r){ return rem <= 0 ? 3 : (r.orangeAt > 0 && rem <= r.orangeAt) ? 2 : (r.yellowAt > 0 && rem <= r.yellowAt) ? 1 : 0; }
@@ -773,7 +796,7 @@ function readRulesForm(){
   return { swapped, rules: { yellowAt: y, orangeAt: o, mode,
     bells: [1, 2, 3].map(i => Number($('rB' + i).value) || 0),
     signs: [1, 2, 3].map(i => $('rS' + i).value.trim()),
-    best: $('rBest').checked } };
+    best: $('rBest').checked, count: R().count } };
 }
 function updateRulesForm(){
   const { rules } = readRulesForm();
@@ -786,7 +809,9 @@ function updateRulesForm(){
 function saveRules(rules, msg){
   send({ cmd: 'rules', rules }).then(() => {
     const hint = $('rulesHint');
-    if (!LOCAL && !(S && S.rules)) {
+    const saved = LOCAL || (S && S.rules && JSON.stringify(cleanRules(S.rules)) === JSON.stringify(cleanRules(rules)));
+    $('countHint').innerHTML = saved ? '' : '<b style="color:var(--red)">⚠ 沒有存起來：Apps Script 後台需更新為新版 Code.gs（見提醒規則設定）</b>';
+    if (!saved) {
       hint.innerHTML = '<b style="color:var(--red)">⚠ 規則沒有存起來：Apps Script 上的後台還是舊版。請把新的 Code.gs 貼進 Apps Script，並用「管理部署作業 → 編輯 → 新版本」重新部署後再按一次。</b>';
       toast('規則沒有存起來：後台還是舊版');
     } else {
@@ -805,9 +830,13 @@ function setupRulesForm(){
     const { rules, swapped } = readRulesForm();
     saveRules(rules, swapped ? '已套用（黃色要比橘紅色早出現，兩個時間已自動對調）' : null);
   };
+  document.querySelectorAll('#countSeg [data-count]').forEach(b => b.onclick = () => {
+    if (R().count === b.dataset.count) return;
+    saveRules(Object.assign({}, R(), { count: b.dataset.count }), b.dataset.count === 'up' ? '已切換為累計計時（所有螢幕同步）' : '已切換為倒數計時（所有螢幕同步）');
+  });
   document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
     const cur = readRulesForm().rules;
-    const r = b.dataset.preset === 'std' ? Object.assign({}, PRESET_STD)
+    const r = b.dataset.preset === 'std' ? Object.assign({}, PRESET_STD, { count: R().count })
       : Object.assign({}, cur, { mode: b.dataset.preset });
     fillRulesForm(true, r);
     saveRules(r, '已套用：' + b.textContent);

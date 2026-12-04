@@ -77,7 +77,8 @@ function cleanRules(r) {
     mode: ['bell', 'sign', 'none'].indexOf(r.mode) >= 0 ? r.mode : 'bell',
     bells: [0, 1, 2].map(function (i) { return Math.min(9, Math.max(0, Math.round(Number((r.bells || [])[i]) || 0))); }),
     signs: [0, 1, 2].map(function (i) { return String((r.signs || [])[i] || '').slice(0, 20); }),
-    best: r.best !== false
+    best: r.best !== false,
+    count: r.count === 'up' ? 'up' : 'down'
   };
 }
 function applyCmd(s, c, now) {
