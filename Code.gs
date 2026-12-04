@@ -69,6 +69,17 @@ function cleanAgenda(a) {
              who: String(it.who || '').slice(0, 60), min: Math.min(600, Math.max(0, Number(it.min) || 0)) };
   });
 }
+function cleanRules(r) {
+  if (!r || typeof r !== 'object') return null;
+  var sec = function (v) { v = Math.round(Number(v) || 0); return Math.min(3600, Math.max(0, v)); };
+  return {
+    yellowAt: sec(r.yellowAt), orangeAt: sec(r.orangeAt),
+    mode: ['bell', 'sign', 'none'].indexOf(r.mode) >= 0 ? r.mode : 'bell',
+    bells: [0, 1, 2].map(function (i) { return Math.min(9, Math.max(0, Math.round(Number((r.bells || [])[i]) || 0))); }),
+    signs: [0, 1, 2].map(function (i) { return String((r.signs || [])[i] || '').slice(0, 20); }),
+    best: r.best !== false
+  };
+}
 function applyCmd(s, c, now) {
   s = JSON.parse(JSON.stringify(s));
   if (!s.rev && Number(c.initSec) > 0) { s.dur = s.left = clampSec(c.initSec); }
@@ -88,6 +99,7 @@ function applyCmd(s, c, now) {
     case 'setdur':  s.dur = s.left = clampSec(c.sec); s.status = 'idle'; s.endAt = 0; break;
     case 'msg':     s.msg = String(c.text || '').slice(0, 80); s.msgAt = now; break;
     case 'agenda':  s.agenda = cleanAgenda(c.agenda); if (s.agenda && s.idx >= s.agenda.length) s.idx = s.agenda.length - 1; break;
+    case 'rules':   s.rules = cleanRules(c.rules); break;
     default: return s;
   }
   s.rev = (s.rev || 0) + 1; s.updatedAt = now;

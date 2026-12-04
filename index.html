@@ -49,6 +49,9 @@ main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);gap:2
 .bar>div{height:100%;width:0;background:var(--green);border-radius:99px;transition:width .25s linear,background .3s}
 body:not(.speaker) .bar{height:18px}
 .ticks{position:relative;height:62px;margin-top:4px}
+.ticks.two{height:118px}
+.ticks span.low{top:56px}
+.ticks span.low i{height:56px;margin-top:-48px}
 .ticks span{position:absolute;top:0;transform:translateX(-50%);font-size:13px;font-weight:700;white-space:nowrap;text-align:center;line-height:1.35}
 .ticks span b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
 .ticks span i{display:block;width:2px;height:8px;margin:0 auto 2px;background:currentColor}
@@ -56,6 +59,13 @@ body:not(.speaker) .bar{height:18px}
 .ticks .k3 i{margin:0 0 2px auto}
 .ticks em{font-style:normal;font-weight:400;font-size:12px;display:block;color:var(--muted)}
 body.speaker .ticks{display:none}
+.rtable{border-collapse:collapse;margin-top:10px;font-size:15px}
+.rtable th,.rtable td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;white-space:nowrap}
+.rtable th{color:var(--muted);font-weight:600}
+.rtable.mode-bell .c-sign,.rtable.mode-sign .c-bell,.rtable.mode-none .c-bell,.rtable.mode-none .c-sign{display:none}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px}
+.sw1{background:var(--amber)} .sw2{background:var(--orange)} .sw3{background:var(--red)}
+select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff}
 .nextBell{font-size:18px;padding:10px 14px;border-radius:12px;background:#f4f8f2;color:var(--ink)}
 .nextBell b{font-variant-numeric:tabular-nums}
 .nextBell.soon{background:#fff3cd;color:#7a5200;font-weight:700;animation:blink .8s steps(2,start) infinite}
@@ -247,6 +257,34 @@ body.picking main, body.picking .top{visibility:hidden}
         <div id="linkBox"></div>
       </details>
 
+      <details id="rulesBox">
+        <summary>提醒規則設定（變色時間、按鈴響數或舉牌，會同步到所有螢幕）</summary>
+        <div class="hint" style="margin-top:8px">以「剩餘時間」設定，每位講者依自己的時間自動換算。剩餘分鐘填 0＝不使用該階段。</div>
+        <div class="row" style="margin-top:10px">
+          <span>提醒方式：</span>
+          <label><input type="radio" name="rmode" value="bell"> 🔔 按鈴</label>
+          <label><input type="radio" name="rmode" value="sign"> 🪧 舉牌</label>
+          <label><input type="radio" name="rmode" value="none"> 只變色、不提醒</label>
+        </div>
+        <table class="rtable mode-bell" id="rTable">
+          <tr><th>階段</th><th>剩餘時間</th><th class="c-bell">按鈴</th><th class="c-sign">舉牌文字</th></tr>
+          <tr><td><span class="sw sw1"></span>變黃色</td><td><input id="rY" type="number" min="0" max="60" step="0.5" style="width:80px"> 分鐘</td><td class="c-bell"><select id="rB1"></select></td><td class="c-sign"><input id="rS1" maxlength="20" style="width:160px"></td></tr>
+          <tr><td><span class="sw sw2"></span>變橘紅色</td><td><input id="rO" type="number" min="0" max="60" step="0.5" style="width:80px"> 分鐘</td><td class="c-bell"><select id="rB2"></select></td><td class="c-sign"><input id="rS2" maxlength="20" style="width:160px"></td></tr>
+          <tr><td><span class="sw sw3"></span>時間到（紅色閃爍）</td><td>0 分鐘</td><td class="c-bell"><select id="rB3"></select></td><td class="c-sign"><input id="rS3" maxlength="20" style="width:160px"></td></tr>
+        </table>
+        <label class="row" style="margin-top:8px"><input type="checkbox" id="rBest"> 橘紅色階段標示為「最佳結束」</label>
+        <div class="row" style="margin-top:8px">
+          <span class="hint">快速套用：</span>
+          <button data-preset="std">剩 3／剩 2 分鐘，一／兩／三響</button>
+          <button data-preset="sign">改用舉牌</button>
+          <button data-preset="none">只變色不提醒</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <button id="btnRulesSave" class="primary">套用提醒規則</button>
+          <span class="hint" id="rulesHint">舉牌文字留空會自動帶入「剩 3 分鐘」等字樣。</span>
+        </div>
+      </details>
+
       <details>
         <summary>編輯議程（會同步到所有螢幕）</summary>
         <div class="hint" style="margin-top:8px">每行一項：<b>時間｜題目｜講者｜分鐘</b>，用「|」分隔；也可以直接從 Excel 複製四欄貼上。</div>
@@ -294,10 +332,11 @@ const CONFIG = {
   GAS_URL: 'https://script.google.com/macros/s/AKfycbyv4v7bB41WZgBkg3s0b_0iXSuGvmcIqHon7oNlIsWTY1COTaB5N70tYVB8eByXQeUBAQ/exec',
 
   defaultRoom: 'B',       // 網址可加 ?room=A 讓不同會場各自計時
-  // 顏色與按鈴（以「剩餘秒數」計；10 分鐘場次＝第 7 分鐘黃、第 8 分鐘橘紅、講滿 10 分鐘紅）
-  yellowAt: 180,          // 剩 3 分鐘：變黃色，按鈴 1 響
-  orangeAt: 120,          // 剩 2 分鐘：變橘紅色，按鈴 2 響（建議在此時結束報告）
-                          // 時間到：變紅色閃爍，按鈴 3 響，之後顯示超時 +0:15
+  // 提醒規則的「預設值」（控制台「提醒規則設定」可隨時修改並同步到所有螢幕）
+  // 以剩餘秒數計；10 分鐘場次＝第 7 分鐘黃、第 8 分鐘橘紅、講滿 10 分鐘紅
+  yellowAt: 180,          // 剩 3 分鐘：變黃色
+  orangeAt: 120,          // 剩 2 分鐘：變橘紅色（最佳結束）
+  remindMode: 'bell',     // 'bell' 按鈴（一／兩／三響）、'sign' 舉牌、'none' 只變色不提醒
   pollMs: 1000,           // 每幾毫秒向後台同步一次
 
   msgPresets: ['剩 3 分鐘', '剩 2 分鐘，請準備結束', '時間到，謝謝', '進入 Q&A', '休息時間'],
@@ -335,6 +374,17 @@ function cleanAgenda(a){
              who: String(it.who||'').slice(0,60), min: Math.min(600, Math.max(0, Number(it.min)||0)) };
   });
 }
+function cleanRules(r){
+  if (!r || typeof r !== 'object') return null;
+  var sec = function(v){ v = Math.round(Number(v) || 0); return Math.min(3600, Math.max(0, v)); };
+  return {
+    yellowAt: sec(r.yellowAt), orangeAt: sec(r.orangeAt),
+    mode: ['bell', 'sign', 'none'].indexOf(r.mode) >= 0 ? r.mode : 'bell',
+    bells: [0, 1, 2].map(function(i){ return Math.min(9, Math.max(0, Math.round(Number((r.bells || [])[i]) || 0))); }),
+    signs: [0, 1, 2].map(function(i){ return String((r.signs || [])[i] || '').slice(0, 20); }),
+    best: r.best !== false
+  };
+}
 function applyCmd(s, c, now){
   s = JSON.parse(JSON.stringify(s));
   if (!s.rev && Number(c.initSec) > 0) { s.dur = s.left = clampSec(c.initSec); }
@@ -354,6 +404,7 @@ function applyCmd(s, c, now){
     case 'setdur':  s.dur = s.left = clampSec(c.sec); s.status = 'idle'; s.endAt = 0; break;
     case 'msg':     s.msg = String(c.text||'').slice(0,80); s.msgAt = now; break;
     case 'agenda':  s.agenda = cleanAgenda(c.agenda); if (s.agenda && s.idx >= s.agenda.length) s.idx = s.agenda.length - 1; break;
+    case 'rules':   s.rules = cleanRules(c.rules); break;
     default: return s;
   }
   s.rev = (s.rev||0) + 1; s.updatedAt = now;
@@ -425,8 +476,10 @@ function addSample(srvNow, t0, t1){
 function accept(raw){
   const s = normalize(raw);
   const agendaChanged = !S || JSON.stringify(S.agenda) !== JSON.stringify(s.agenda) || S.idx !== s.idx;
+  const rulesChanged = !S || JSON.stringify(S.rules) !== JSON.stringify(s.rules);
   S = s;
   if (agendaChanged) renderAgenda();
+  if (rulesChanged && MODE === 'control') fillRulesForm();
   renderState();
 }
 
@@ -524,7 +577,7 @@ function tick(){
   if ($('digits').textContent !== txt) $('digits').textContent = txt;
 
   let st = 'ok';
-  if (rem <= 0) st = 'over'; else if (rem <= CONFIG.orangeAt) st = 'hurry'; else if (rem <= CONFIG.yellowAt) st = 'warn';
+  st = ['ok', 'warn', 'hurry', 'over'][stageOf(rem, R())];
   const card = $('timerCard');
   card.className = 'card timer st-' + st + (S.status !== 'running' ? ' st-paused' : '');
   const pct = S.dur > 0 ? Math.min(100, Math.max(0, (1 - Math.max(rem, 0) / S.dur) * 100)) : 0;
@@ -537,44 +590,86 @@ function tick(){
   if (VIEW === 'speaker') renderRules(rem); else renderZones();
   if (MODE === 'control') renderNextBell(rem);
 
-  // 按鈴提醒：剩 3 分鐘 1 響、剩 2 分鐘 2 響、時間到 3 響（只在倒數自然經過時觸發）
+  // 提醒：依「提醒規則」在剩餘時間到點時按鈴／舉牌（只在倒數自然經過時觸發）
   if (S.status === 'running' && prevRem !== null && prevRev === S.rev) {
-    if (CONFIG.yellowAt > 0 && prevRem > CONFIG.yellowAt && rem <= CONFIG.yellowAt) bell(1);
-    if (CONFIG.orangeAt > 0 && prevRem > CONFIG.orangeAt && rem <= CONFIG.orangeAt) bell(2);
-    if (prevRem > 0 && rem <= 0) bell(3);
+    const r = R();
+    if (r.yellowAt > 0 && prevRem > r.yellowAt && rem <= r.yellowAt) remind(1);
+    if (r.orangeAt > 0 && prevRem > r.orangeAt && rem <= r.orangeAt) remind(2);
+    if (prevRem > 0 && rem <= 0) remind(3);
   }
   prevRem = rem; prevRev = S.rev;
 }
 
-/* ---------- 計時長條：預先標出黃／橘紅／紅三段與按鈴點 ---------- */
-let zonesKey = '';
-function bellPoints(dur){
+/* ---------- 提醒規則（控制台可設定，存在後台，同步到所有螢幕） ---------- */
+const CNT = ['', '一', '兩', '三', '四', '五', '六', '七', '八', '九'];
+const STAGE_NAME = ['', '黃色', '橘紅色', '紅色・時間到'];
+function R(){
+  const r = (S && S.rules) || {};
+  const num = (v, d) => Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(0, Math.round(Number(v))) : d;
+  return {
+    yellowAt: num(r.yellowAt, CONFIG.yellowAt),
+    orangeAt: num(r.orangeAt, CONFIG.orangeAt),
+    mode: ['bell', 'sign', 'none'].includes(r.mode) ? r.mode : (CONFIG.remindMode || 'bell'),
+    bells: [0, 1, 2].map(i => Array.isArray(r.bells) ? Math.min(9, Math.max(0, Math.round(Number(r.bells[i]) || 0))) : [1, 2, 3][i]),
+    signs: [0, 1, 2].map(i => Array.isArray(r.signs) ? String(r.signs[i] || '') : ''),
+    best: r.best !== false,
+  };
+}
+function stageOf(rem, r){ return rem <= 0 ? 3 : (r.orangeAt > 0 && rem <= r.orangeAt) ? 2 : (r.yellowAt > 0 && rem <= r.yellowAt) ? 1 : 0; }
+function leftText(sec){ sec = Math.round(sec); if (sec % 60 === 0) return sec / 60 + ' 分鐘'; return sec < 60 ? sec + ' 秒' : Math.floor(sec / 60) + ' 分 ' + (sec % 60) + ' 秒'; }
+function signText(n, r){ return r.signs[n - 1] || (n === 3 ? '時間到' : '剩 ' + leftText(n === 1 ? r.yellowAt : r.orangeAt)); }
+function actText(n, r){
+  if (r.mode === 'bell') { const c = r.bells[n - 1]; return c ? '🔔 ' + (CNT[c] || c) + '響' : ''; }
+  if (r.mode === 'sign') return '🪧 舉牌「' + signText(n, r) + '」';
+  return '';
+}
+function bellPoints(dur, r){
+  r = r || R();
   const pts = [];
-  if (dur > CONFIG.yellowAt) pts.push({ n: 1, at: dur - CONFIG.yellowAt, bell: '一響' });
-  if (dur > CONFIG.orangeAt) pts.push({ n: 2, at: dur - CONFIG.orangeAt, bell: '兩響', best: true });
-  pts.push({ n: 3, at: dur, bell: '三響' });
+  if (r.yellowAt > 0 && dur > r.yellowAt) pts.push({ n: 1, at: dur - r.yellowAt });
+  if (r.orangeAt > 0 && dur > r.orangeAt) pts.push({ n: 2, at: dur - r.orangeAt, best: r.best });
+  pts.push({ n: 3, at: dur });
+  pts.forEach(p => { p.act = actText(p.n, r); p.color = STAGE_NAME[p.n]; });
   return pts;
 }
+
+/* ---------- 計時長條：預先標出顏色分段與提醒點 ---------- */
+let zonesKey = '';
 function renderZones(){
-  const dur = Math.round(S.dur);
-  if (String(dur) === zonesKey) return;
-  zonesKey = String(dur);
+  const dur = Math.round(S.dur), r = R();
+  const key = dur + JSON.stringify(r);
+  if (key === zonesKey) return;
+  zonesKey = key;
   const pct = s => Math.min(100, Math.max(0, s / dur * 100)).toFixed(2);
-  const y = pct(dur - CONFIG.yellowAt), o = pct(dur - CONFIG.orangeAt);
-  $('bar').style.background = `linear-gradient(90deg,#dcefe1 0 ${y}%,#f9e3a6 ${y}% ${o}%,#f8c4a8 ${o}% 100%)`;
-  $('ticks').innerHTML = bellPoints(dur).map(p =>
-    `<span class="k${p.n}" style="left:${pct(p.at)}%"><i></i><b>${fmt(p.at)}</b>🔔${p.bell}${p.best ? '<em>最佳結束</em>' : ''}</span>`).join('');
+  const y = r.yellowAt > 0 && dur > r.yellowAt ? pct(dur - r.yellowAt) : null;
+  const o = r.orangeAt > 0 && dur > r.orangeAt ? pct(dur - r.orangeAt) : null;
+  const G = '#dcefe1', Y = '#f9e3a6', O = '#f8c4a8';
+  let grad;
+  if (y !== null && o !== null) grad = `${G} 0 ${y}%,${Y} ${y}% ${o}%,${O} ${o}% 100%`;
+  else if (y !== null) grad = `${G} 0 ${y}%,${Y} ${y}% 100%`;
+  else if (o !== null) grad = `${G} 0 ${o}%,${O} ${o}% 100%`;
+  else grad = `${G} 0 100%,${G} 100% 100%`;
+  $('bar').style.background = `linear-gradient(90deg,${grad})`;
+  const short = n => r.mode === 'bell' ? (r.bells[n - 1] ? '🔔' + CNT[r.bells[n - 1]] + '響' : STAGE_NAME[n].replace('・時間到', '')) : r.mode === 'sign' ? '🪧舉牌' : STAGE_NAME[n].replace('・時間到', '');
+  let prev = -100, low = false;
+  $('ticks').innerHTML = bellPoints(dur, r).map(p => {
+    const x = Number(pct(p.at)), lower = x - prev < 14 && !low;
+    low = lower; prev = x;
+    return `<span class="k${p.n}${lower ? ' low' : ''}" style="left:${x}%"><i></i><b>${fmt(p.at)}</b>${esc(short(p.n))}${p.best ? '<em>最佳結束</em>' : ''}</span>`;
+  }).join('');
+  $('ticks').classList.toggle('two', $('ticks').querySelector('.low') !== null);
 }
 function renderNextBell(rem){
-  const el = $('nextBell'), dur = Math.round(S.dur);
-  const nx = bellPoints(dur).find(p => rem > dur - p.at);
-  if (!nx) { el.innerHTML = '已超時，按鈴三響後請提醒講者結束'; el.className = 'nextBell'; return; }
+  const el = $('nextBell'), dur = Math.round(S.dur), r = R();
+  const nx = bellPoints(dur, r).find(p => rem > dur - p.at);
+  if (!nx) { el.innerHTML = '已超時，請提醒講者結束'; el.className = 'nextBell'; return; }
   const left = rem - (dur - nx.at);
-  el.innerHTML = `下一次按鈴：<b>${fmtAt(nx.at)}　🔔 ${nx.bell}</b>　還有 <b>${fmt(Math.ceil(left))}</b>` + (S.status !== 'running' ? '（尚未計時）' : '');
-  el.className = 'nextBell' + (S.status === 'running' && left <= 10 ? ' soon' : '');
+  const what = nx.act ? esc(nx.act) : '變' + nx.color.replace('紅色・時間到', '紅色');
+  el.innerHTML = `下一個提醒點：<b>${fmtAt(nx.at)}　${what}</b>　還有 <b>${fmt(Math.ceil(left))}</b>` + (S.status !== 'running' ? '（尚未計時）' : '');
+  el.className = 'nextBell' + (S.status === 'running' && left <= 10 && nx.act ? ' soon' : '');
 }
 
-/* ---------- 講師畫面的按鈴規則說明（依本場預定時間自動換算） ---------- */
+/* ---------- 講師畫面的提醒規則說明（依本場預定時間自動換算） ---------- */
 function fmtAt(sec){
   sec = Math.max(0, Math.round(sec));
   const m = Math.floor(sec / 60), s = sec % 60;
@@ -582,34 +677,34 @@ function fmtAt(sec){
 }
 let rulesKey = '';
 function renderRules(rem){
-  const dur = Math.round(S.dur);
-  const stage = rem <= 0 ? 3 : rem <= CONFIG.orangeAt ? 2 : rem <= CONFIG.yellowAt ? 1 : 0;
-  const key = dur + '|' + stage;
+  const dur = Math.round(S.dur), r = R();
+  const stage = stageOf(rem, r);
+  const key = dur + '|' + stage + JSON.stringify(r);
   if (key === rulesKey) return;
   rulesKey = key;
-  const items = [];
-  if (dur > CONFIG.yellowAt) items.push({ n: 1, at: dur - CONFIG.yellowAt, bell: '一響', label: '黃色' });
-  if (dur > CONFIG.orangeAt) items.push({ n: 2, at: dur - CONFIG.orangeAt, bell: '兩響', label: '橘紅色', best: true });
-  items.push({ n: 3, at: dur, bell: '三響', label: '紅色・時間到' });
+  const items = bellPoints(dur, r);
   const best = items.find(i => i.best);
   $('rules').innerHTML =
     `<div class="rhead">全程 ${fmt(dur).replace(/:00$/, '')}${dur % 60 ? '' : ' 分鐘'}${best ? '　｜　<b>最佳結束：' + fmtAt(best.at) + '</b>' : ''}</div>
      <div class="rrow">${items.map(i =>
        `<div class="r r${i.n}${stage === i.n ? ' on' : (stage > i.n ? ' past' : '')}">
           <b><span class="dot"></span>${fmtAt(i.at)}${i.best ? '<span class="best">最佳結束</span>' : ''}</b>
-          ${i.label}　🔔 ${i.bell}
+          ${i.color}${i.act ? '<br>' + esc(i.act) : ''}
         </div>`).join('')}</div>`;
 }
 
-/* ---------- 按鈴提醒：控制台顯示「請按鈴 N 響」，有開提示音的電腦同時響 N 聲 ---------- */
-const BELL_TXT = ['', '一', '兩', '三'];
-function bell(n){
-  ding(n);
+/* ---------- 到點提醒：控制台顯示「請按鈴 N 響」或「請舉牌」，有開提示音的電腦同時響 ---------- */
+function remind(n){
+  const r = R();
+  if (r.mode === 'none') return;
+  let text;
+  if (r.mode === 'bell') { const c = r.bells[n - 1]; if (!c) return; ding(c); text = '🔔 請按鈴 ' + (CNT[c] || c) + ' 響'; }
+  else { ding(1); text = '🪧 請舉牌「' + signText(n, r) + '」'; }
   if (MODE !== 'control') return;
   const c = $('bellCue');
-  c.textContent = '🔔 請按鈴 ' + BELL_TXT[n] + ' 響';
+  c.textContent = text;
   c.className = 'bellcue b' + n; c.hidden = false;
-  clearTimeout(bell._t); bell._t = setTimeout(() => c.hidden = true, 10000);
+  clearTimeout(remind._t); remind._t = setTimeout(() => c.hidden = true, 10000);
 }
 
 /* ---------- 提示音 ---------- */
@@ -658,7 +753,64 @@ function go(i){
   send({ cmd: 'goto', idx: i, sec: itemSec(i) });
 }
 
+/* ---------- 控制台：提醒規則表單 ---------- */
+const PRESET_STD = { yellowAt: 180, orangeAt: 120, mode: 'bell', bells: [1, 2, 3], signs: ['', '', ''], best: true };
+function fillRulesForm(force, r){
+  const box = $('rulesBox');
+  if (!box || (!force && box.contains(document.activeElement))) return;
+  r = r || R();
+  document.querySelectorAll('input[name=rmode]').forEach(x => x.checked = x.value === r.mode);
+  $('rY').value = r.yellowAt / 60; $('rO').value = r.orangeAt / 60;
+  [1, 2, 3].forEach(i => { $('rB' + i).value = String(r.bells[i - 1]); $('rS' + i).value = r.signs[i - 1]; });
+  $('rBest').checked = r.best;
+  updateRulesForm();
+}
+function readRulesForm(){
+  const mode = (document.querySelector('input[name=rmode]:checked') || {}).value || 'bell';
+  let y = Math.round((Number($('rY').value) || 0) * 60), o = Math.round((Number($('rO').value) || 0) * 60);
+  let swapped = false;
+  if (y > 0 && o > 0 && o > y) { [y, o] = [o, y]; swapped = true; }
+  return { swapped, rules: { yellowAt: y, orangeAt: o, mode,
+    bells: [1, 2, 3].map(i => Number($('rB' + i).value) || 0),
+    signs: [1, 2, 3].map(i => $('rS' + i).value.trim()),
+    best: $('rBest').checked } };
+}
+function updateRulesForm(){
+  const { rules } = readRulesForm();
+  $('rTable').className = 'rtable mode-' + rules.mode;
+  const blank = Object.assign({}, rules, { signs: ['', '', ''] });
+  $('rS1').placeholder = rules.yellowAt > 0 ? signText(1, blank) : '（不使用）';
+  $('rS2').placeholder = rules.orangeAt > 0 ? signText(2, blank) : '（不使用）';
+  $('rS3').placeholder = '時間到';
+}
+function saveRules(rules, msg){
+  send({ cmd: 'rules', rules }).then(() => {
+    if (!LOCAL && !(S && S.rules)) toast('後台 Code.gs 還是舊版，規則沒有存起來：請到 Apps Script 重新部署（版本選「新版本」）');
+    else toast(msg || '提醒規則已同步到所有螢幕');
+    fillRulesForm(true);
+  });
+}
+function setupRulesForm(){
+  const opts = ['不響'].concat([1, 2, 3, 4, 5].map(n => CNT[n] + '響'));
+  [1, 2, 3].forEach(i => { $('rB' + i).innerHTML = opts.map((o, n) => `<option value="${n}">${o}</option>`).join(''); });
+  $('rulesBox').addEventListener('input', updateRulesForm);
+  $('rulesBox').addEventListener('change', updateRulesForm);
+  $('btnRulesSave').onclick = () => {
+    const { rules, swapped } = readRulesForm();
+    saveRules(rules, swapped ? '已套用（黃色要比橘紅色早出現，兩個時間已自動對調）' : null);
+  };
+  document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => {
+    const cur = readRulesForm().rules;
+    const r = b.dataset.preset === 'std' ? Object.assign({}, PRESET_STD)
+      : Object.assign({}, cur, { mode: b.dataset.preset });
+    fillRulesForm(true, r);
+    saveRules(r, '已套用：' + b.textContent);
+  });
+  fillRulesForm(true);
+}
+
 function setupControl(){
+  setupRulesForm();
   document.body.classList.add('ctl');
   $('control').hidden = false;
   $('btnToggle').onclick = () => send({ cmd: S.status === 'running' ? 'pause' : 'start' });
