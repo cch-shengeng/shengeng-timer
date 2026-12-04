@@ -785,8 +785,14 @@ function updateRulesForm(){
 }
 function saveRules(rules, msg){
   send({ cmd: 'rules', rules }).then(() => {
-    if (!LOCAL && !(S && S.rules)) toast('後台 Code.gs 還是舊版，規則沒有存起來：請到 Apps Script 重新部署（版本選「新版本」）');
-    else toast(msg || '提醒規則已同步到所有螢幕');
+    const hint = $('rulesHint');
+    if (!LOCAL && !(S && S.rules)) {
+      hint.innerHTML = '<b style="color:var(--red)">⚠ 規則沒有存起來：Apps Script 上的後台還是舊版。請把新的 Code.gs 貼進 Apps Script，並用「管理部署作業 → 編輯 → 新版本」重新部署後再按一次。</b>';
+      toast('規則沒有存起來：後台還是舊版');
+    } else {
+      hint.innerHTML = '<span style="color:var(--green)">✓ 已套用並同步到所有螢幕</span>';
+      toast(msg || '提醒規則已同步到所有螢幕');
+    }
     fillRulesForm(true);
   });
 }
